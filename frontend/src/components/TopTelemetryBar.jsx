@@ -1,14 +1,17 @@
 import React from 'react';
-import { PhoneCall, RotateCcw, Activity, ShieldAlert, Cpu } from 'lucide-react';
+import { PhoneCall, RotateCcw, Activity, Cpu, FlaskConical } from 'lucide-react';
 
 export default function TopTelemetryBar({
   wsConnected,
   apiStatus,
   onResetDemo,
   onOpenDrawer,
-  callState
+  callState,
+  isScriptsOpen,
+  onToggleScripts
 }) {
   const isCalling = callState === 'CONNECTED' || callState === 'DIALING';
+  const modelLabel = apiStatus?.model ? apiStatus.model.toUpperCase() : 'GEMINI 3.8 FLASH';
 
   return (
     <header className="bg-white border-b border-hairline sticky top-0 z-40 px-4 lg:px-8 py-3 shadow-sm">
@@ -28,7 +31,7 @@ export default function TopTelemetryBar({
               </span>
             </div>
             <p className="text-[10px] font-mono text-slate-label tracking-wide">
-              REAL-TIME VOICE AI · GEMINI 2.5 FLASH · PIPECAT · SILERO VAD
+              REAL-TIME VOICE AI · GEMINI 3.8 FLASH · TRIAGE &amp; MULTILINGUAL DISPATCH
             </p>
           </div>
         </div>
@@ -44,8 +47,25 @@ export default function TopTelemetryBar({
           {/* AI Mode badge */}
           <div className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#F7F7F5] border border-hairline font-mono text-[11px] text-slate-label">
             <Cpu className="w-3.5 h-3.5 text-slate-label" />
-            <span>{apiStatus?.gemini ? "GEMINI 2.5 FLASH" : "DISPATCH AGENT"}</span>
+            <span>{apiStatus?.gemini ? modelLabel : "DISPATCH AGENT"}</span>
           </div>
+
+          {/* Quick Test Scripts Toggle near TRY CALL */}
+          {onToggleScripts && (
+            <button
+              type="button"
+              onClick={onToggleScripts}
+              className={"hidden sm:flex items-center gap-1.5 px-2.5 py-1.5 rounded border text-xs font-mono font-medium shadow-tactile transition-all " + (
+                isScriptsOpen
+                  ? "bg-burnt-orange-subtle border-burnt-orange/40 text-burnt-orange"
+                  : "bg-white hover:bg-[#F7F7F5] border-hairline text-carbon-ink"
+              )}
+              title="Toggle Quick Test Scripts for Reviewers"
+            >
+              <FlaskConical className="w-3.5 h-3.5" />
+              <span>SCRIPTS</span>
+            </button>
+          )}
 
           {/* Reset Demo Button */}
           <button

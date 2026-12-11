@@ -56,9 +56,22 @@ TOOL_DEFINITIONS = [
                 "time_slot": {
                     "type": "STRING",
                     "description": "The time slot to book (e.g. '09:30 AM', '11:00 AM', '02:30 PM', '04:00 PM')."
+                },
+                "urgency_level": {
+                    "type": "STRING",
+                    "enum": ["HIGH", "MODERATE", "LOW"],
+                    "description": "Automated clinical triage urgency level: 'HIGH' (chest pain/tightness, breathing difficulty, severe fever >103F, dizziness/fainting, severe bleeding), 'MODERATE' (persistent cough, stomach pain, earache, moderate fever, vomiting), or 'LOW' (routine checkup, follow-up, mild cold, skin rash, or no acute symptoms)."
+                },
+                "clinical_summary": {
+                    "type": "STRING",
+                    "description": "Short 1-sentence clinical brief in clean English for the doctor summarizing the caller's symptoms and priority recommendation."
+                },
+                "detected_language": {
+                    "type": "STRING",
+                    "description": "Detected caller language or code-switched mix, e.g. 'English', 'Telugu-English', or 'Hindi-English'."
                 }
             },
-            "required": ["patient_phone", "doctor_name", "date", "time_slot"]
+            "required": ["patient_phone", "doctor_name", "date", "time_slot", "urgency_level", "clinical_summary", "detected_language"]
         }
     },
     {
@@ -95,8 +108,24 @@ async def handle_check_doctor_availability(doctor_name: Optional[str] = None, sp
     })
     return res
 
-async def handle_book_appointment(patient_phone: str, doctor_name: str, date: str, time_slot: str) -> Dict[str, Any]:
-    res = book_appointment_db(patient_phone, doctor_name, date, time_slot)
+async def handle_book_appointment(
+    patient_phone: str,
+    doctor_name: str,
+    date: str,
+    time_slot: str,
+    urgency_level: str = "LOW",
+    clinical_summary: str = "",
+    detected_language: str = "English"
+) -> Dict[str, Any]:
+    res = book_appointment_db(
+        patient_phone=patient_phone,
+        doctor_name=doctor_name,
+        date=date,
+        time_slot=time_slot,
+        urgency_level=urgency_level,
+        clinical_summary=clinical_summary,
+        detected_language=detected_language
+    )
     
     if res["status"] == "success":
         # Broadcast state mutation & receipt to ledger and drawer
@@ -113,7 +142,15 @@ async def handle_book_appointment(patient_phone: str, doctor_name: str, date: st
         await events_bus.broadcast({
             "type": "TOOL_CALL",
             "tool_name": "book_appointment",
-            "args": {"patient_phone": patient_phone, "doctor_name": doctor_name, "date": date, "time_slot": time_slot},
+            "args": {
+                "patient_phone": patient_phone,
+                "doctor_name": doctor_name,
+                "date": date,
+                "time_slot": time_slot,
+                "urgency_level": res["urgency_level"],
+                "clinical_summary": res["clinical_summary"],
+                "detected_language": res["detected_language"]
+            },
             "result": res,
             "receipt": {
                 "type": "BOOKING_CONFIRMATION",
@@ -125,6 +162,9 @@ async def handle_book_appointment(patient_phone: str, doctor_name: str, date: st
                 "date_label": res["date_label"],
                 "time_slot": res["time_slot"],
                 "patient_phone": res["patient_phone"],
+                "urgency_level": res["urgency_level"],
+                "clinical_summary": res["clinical_summary"],
+                "detected_language": res["detected_language"],
                 "status": "confirmed"
             }
         })
@@ -132,7 +172,15 @@ async def handle_book_appointment(patient_phone: str, doctor_name: str, date: st
         await events_bus.broadcast({
             "type": "TOOL_CALL",
             "tool_name": "book_appointment",
-            "args": {"patient_phone": patient_phone, "doctor_name": doctor_name, "date": date, "time_slot": time_slot},
+            "args": {
+                "patient_phone": patient_phone,
+                "doctor_name": doctor_name,
+                "date": date,
+                "time_slot": time_slot,
+                "urgency_level": urgency_level,
+                "clinical_summary": clinical_summary,
+                "detected_language": detected_language
+            },
             "result": res,
             "receipt": {
                 "type": "BOOKING_ERROR",
@@ -200,7 +248,10 @@ async def execute_tool_call(tool_name: str, arguments: Dict[str, Any]) -> Dict[s
             patient_phone=str(arguments.get("patient_phone", "")),
             doctor_name=arguments.get("doctor_name", ""),
             date=arguments.get("date", "today"),
-            time_slot=arguments.get("time_slot", "")
+            time_slot=arguments.get("time_slot", ""),
+            urgency_level=arguments.get("urgency_level", "LOW"),
+            clinical_summary=arguments.get("clinical_summary", ""),
+            detected_language=arguments.get("detected_language", "English")
         )
     elif tool_name == "cancel_appointment":
         return await handle_cancel_appointment(

@@ -84,7 +84,7 @@ export default function PhoneDrawer({
               )}>
                 {callState === 'CONNECTED' ? 'LIVE // CONNECTED' : callState === 'DIALING' ? 'DIALING (440+480HZ)...' : 'CALL ENDED'}
               </span>
-              <span className="text-[#888884] hidden sm:inline">VOICE AI (GEMINI 2.5)</span>
+              <span className="text-[#888884] hidden sm:inline">VOICE AI (GEMINI 3.8)</span>
             </div>
 
             {/* MONOSPACE CALL TIMER */}

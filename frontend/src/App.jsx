@@ -3,12 +3,14 @@ import TopTelemetryBar from './components/TopTelemetryBar';
 import DoctorSlotMatrix from './components/DoctorSlotMatrix';
 import AppointmentLedger from './components/AppointmentLedger';
 import PhoneDrawer from './components/PhoneDrawer';
+import QuickTestScriptsBar from './components/QuickTestScriptsBar';
 import { useDispatchEvents } from './hooks/useDispatchEvents';
 import { useVoiceCall } from './hooks/useVoiceCall';
-import { ShieldCheck, Info, Sparkles, Terminal } from 'lucide-react';
+import { ShieldCheck } from 'lucide-react';
 
 export default function App() {
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
+  const [isScriptsOpen, setIsScriptsOpen] = useState(true);
 
   const {
     connected: wsConnected,
@@ -56,6 +58,20 @@ export default function App() {
     }, 2500);
   };
 
+  const handleTestSamplePhrase = (phrase) => {
+    setIsDrawerOpen(true);
+    if (voiceCall.callState === 'CONNECTED') {
+      voiceCall.sendUserSpeech(phrase);
+      return;
+    }
+    if (voiceCall.callState === 'IDLE' || voiceCall.callState === 'ENDED') {
+      voiceCall.startCall();
+    }
+    setTimeout(() => {
+      voiceCall.sendUserSpeech(phrase);
+    }, 2600);
+  };
+
   return (
     <div className='min-h-screen bg-canvas text-carbon-ink flex flex-col font-sans selection:bg-burnt-orange selection:text-white'>
       {/* Top Telemetry Header */}
@@ -65,10 +81,19 @@ export default function App() {
         onResetDemo={resetDemoData}
         onOpenDrawer={handleOpenDrawer}
         callState={voiceCall.callState}
+        isScriptsOpen={isScriptsOpen}
+        onToggleScripts={() => setIsScriptsOpen((prev) => !prev)}
       />
 
       {/* Main Console Container */}
       <main className='flex-1 max-w-7xl w-full mx-auto p-4 lg:p-8 space-y-6'>
+        {/* Collapsible Quick Test Scripts for Reviewers */}
+        <QuickTestScriptsBar
+          isOpen={isScriptsOpen}
+          onToggle={() => setIsScriptsOpen((prev) => !prev)}
+          onSendSample={handleTestSamplePhrase}
+        />
+
         {/* Protocol Banner: Swiss Minimalist linework */}
         <div className='bg-white border border-hairline rounded-lg p-3.5 shadow-tactile flex flex-col sm:flex-row sm:items-center justify-between gap-3 font-mono text-xs'>
           <div className='flex items-center gap-2 text-carbon-ink'>

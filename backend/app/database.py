@@ -53,10 +53,24 @@ def init_db():
             date TEXT NOT NULL,
             time_slot TEXT NOT NULL,
             status TEXT NOT NULL,
+            urgency_level TEXT NOT NULL DEFAULT 'LOW',
+            clinical_summary TEXT NOT NULL DEFAULT '',
+            detected_language TEXT NOT NULL DEFAULT 'English',
             created_at TEXT NOT NULL,
             FOREIGN KEY (doctor_id) REFERENCES doctors(id)
         )
     """)
+    # Safe schema migration for existing SQLite databases
+    cursor.execute("PRAGMA table_info(appointments)")
+    existing_cols = {row["name"] for row in cursor.fetchall()}
+    migrations = {
+        "urgency_level": "ALTER TABLE appointments ADD COLUMN urgency_level TEXT NOT NULL DEFAULT 'LOW'",
+        "clinical_summary": "ALTER TABLE appointments ADD COLUMN clinical_summary TEXT NOT NULL DEFAULT ''",
+        "detected_language": "ALTER TABLE appointments ADD COLUMN detected_language TEXT NOT NULL DEFAULT 'English'",
+    }
+    for col_name, alter_sql in migrations.items():
+        if col_name not in existing_cols:
+            cursor.execute(alter_sql)
     conn.commit()
     conn.close()
 
@@ -108,10 +122,24 @@ def seed_db():
         slot_id = s_row["id"]
         cursor.execute("UPDATE slots SET is_booked = 1, booked_by_phone = '555-0144' WHERE id = ?", (slot_id,))
         cursor.execute("""
-            INSERT INTO appointments (id, patient_phone, doctor_id, doctor_name, specialty, date, time_slot, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO appointments (
+                id, patient_phone, doctor_id, doctor_name, specialty, date, time_slot,
+                status, urgency_level, clinical_summary, detected_language, created_at
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """, (
-            "APT-8821", "555-0144", 1, "Dr. Sarah Lin", "Cardiology", dates["today_iso"], "09:30 AM", "confirmed", now_ts
+            "APT-8821",
+            "555-0144",
+            1,
+            "Dr. Sarah Lin",
+            "Cardiology",
+            dates["today_iso"],
+            "09:30 AM",
+            "confirmed",
+            "LOW",
+            "Routine cardiology follow-up and blood pressure review.",
+            "English",
+            now_ts
         ))
 
     conn.commit()
@@ -148,7 +176,13 @@ def get_doctors_with_slots() -> List[Dict[str, Any]]:
 def get_all_appointments() -> List[Dict[str, Any]]:
     conn = get_connection()
     cursor = conn.cursor()
-    cursor.execute("SELECT * FROM appointments ORDER BY created_at DESC")
+    cursor.execute("""
+        SELECT * FROM appointments
+        ORDER BY
+            CASE WHEN UPPER(COALESCE(urgency_level, 'LOW')) = 'HIGH' THEN 0 ELSE 1 END ASC,
+            created_at DESC,
+            rowid DESC
+    """)
     appointments = [dict(row) for row in cursor.fetchall()]
     conn.close()
     return appointments
@@ -200,13 +234,34 @@ def check_availability(doctor_name: Optional[str] = None, specialty: Optional[st
         "message": f"Found {len(available_slots)} open appointment slot(s)."
     }
 
-def book_appointment_db(patient_phone: str, doctor_name: str, date: str, time_slot: str) -> Dict[str, Any]:
+def normalize_urgency_level(urgency_level: Optional[str]) -> str:
+    """Normalizes urgency level to 'HIGH', 'MODERATE', or 'LOW'."""
+    if not urgency_level:
+        return "LOW"
+    val = str(urgency_level).strip().upper()
+    if val in ("HIGH", "URGENT", "CRITICAL", "EMERGENCY") or "HIGH" in val:
+        return "HIGH"
+    if val in ("MODERATE", "MEDIUM", "SAME-DAY", "SAME DAY") or "MODERATE" in val:
+        return "MODERATE"
+    return "LOW"
+
+def book_appointment_db(
+    patient_phone: str,
+    doctor_name: str,
+    date: str,
+    time_slot: str,
+    urgency_level: str = "LOW",
+    clinical_summary: str = "",
+    detected_language: str = "English"
+) -> Dict[str, Any]:
     conn = get_connection()
     cursor = conn.cursor()
     dates = get_dates()
 
     # Normalize phone
     clean_phone = patient_phone.strip()
+    clean_urgency = normalize_urgency_level(urgency_level)
+    clean_language = (detected_language or "English").strip() or "English"
     
     # Normalize doctor
     clean_doc = doctor_name.strip().replace("Dr. ", "").replace("Doctor ", "").lower()
@@ -270,14 +325,24 @@ def book_appointment_db(patient_phone: str, doctor_name: str, date: str, time_sl
     apt_id = f"APT-{random.randint(1000, 9999)}"
     now_ts = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
+    clean_summary = (clinical_summary or "").strip() or (
+        f"Outpatient consultation scheduled with {doc_real_name} ({doc_specialty})."
+    )
+
     # Mark slot booked
     cursor.execute("UPDATE slots SET is_booked = 1, booked_by_phone = ? WHERE id = ?", (clean_phone, slot_id))
 
     # Insert appointment
     cursor.execute("""
-        INSERT INTO appointments (id, patient_phone, doctor_id, doctor_name, specialty, date, time_slot, status, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', ?)
-    """, (apt_id, clean_phone, doc_id, doc_real_name, doc_specialty, target_date_iso, clean_ts, now_ts))
+        INSERT INTO appointments (
+            id, patient_phone, doctor_id, doctor_name, specialty, date, time_slot,
+            status, urgency_level, clinical_summary, detected_language, created_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'confirmed', ?, ?, ?, ?)
+    """, (
+        apt_id, clean_phone, doc_id, doc_real_name, doc_specialty,
+        target_date_iso, clean_ts, clean_urgency, clean_summary, clean_language, now_ts
+    ))
 
     conn.commit()
     conn.close()
@@ -291,6 +356,9 @@ def book_appointment_db(patient_phone: str, doctor_name: str, date: str, time_sl
         "date": target_date_iso,
         "date_label": target_date_label,
         "time_slot": clean_ts,
+        "urgency_level": clean_urgency,
+        "clinical_summary": clean_summary,
+        "detected_language": clean_language,
         "created_at": now_ts,
         "message": f"Appointment successfully confirmed for {doc_real_name} on {target_date_label} ({target_date_iso}) at {clean_ts}."
     }

@@ -29,8 +29,8 @@ seed_db()
 
 app = FastAPI(
     title="NexoVAI Clinical Voice Dispatch",
-    description="Real-time Voice AI Doctor Appointment Booking System using Pipecat, Gemini 2.5 Flash, and ElevenLabs.",
-    version="1.0.0"
+    description="Real-time Multilingual Voice AI Triage & Doctor Appointment Dispatch System using Pipecat, Gemini 3.8 Flash, and ElevenLabs.",
+    version="1.1.0"
 )
 
 app.add_middleware(
@@ -62,6 +62,7 @@ async def config_status():
         "gemini": bool(keys["gemini_key"]),
         "elevenlabs": bool(keys["eleven_key"]),
         "voice_id": keys["voice_id"],
+        "model": keys["preferred_model"],
         "mode": "production (live api)" if keys["has_real_keys"] else "simulation / fallback mode"
     }
 
@@ -163,6 +164,8 @@ async def websocket_voice_endpoint(websocket: WebSocket):
 
         while True:
             message = await websocket.receive()
+            if message.get("type") == "websocket.disconnect":
+                break
             if "text" in message and message["text"]:
                 try:
                     payload = json.loads(message["text"])

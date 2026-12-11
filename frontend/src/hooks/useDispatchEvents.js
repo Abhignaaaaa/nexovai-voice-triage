@@ -1,24 +1,5 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-
-// Helper to make API requests via proxy with automatic direct 127.0.0.1 fallback
-async function safeFetch(path, options = {}) {
-  try {
-    const res = await fetch(path, options);
-    if (res.ok) return res;
-    if (!path.startsWith('http')) {
-      const directUrl = 'http://127.0.0.1:8000' + path;
-      const directRes = await fetch(directUrl, options);
-      if (directRes.ok) return directRes;
-    }
-    return res;
-  } catch (err) {
-    if (!path.startsWith('http')) {
-      const directUrl = 'http://127.0.0.1:8000' + path;
-      return await fetch(directUrl, options);
-    }
-    throw err;
-  }
-}
+import { apiFetch, getWsUrl, hasConfiguredApiUrl } from '../utils/api';
 
 export function useDispatchEvents() {
   const [connected, setConnected] = useState(false);
@@ -40,9 +21,9 @@ export function useDispatchEvents() {
   const fetchData = useCallback(async () => {
     try {
       const [docsRes, aptsRes, statusRes] = await Promise.all([
-        safeFetch('/api/doctors'),
-        safeFetch('/api/appointments'),
-        safeFetch('/api/config-status')
+        apiFetch('/api/doctors'),
+        apiFetch('/api/appointments'),
+        apiFetch('/api/config-status')
       ]);
       if (docsRes.ok) {
         const docsData = await docsRes.json();
@@ -64,7 +45,7 @@ export function useDispatchEvents() {
   // Reset database demo
   const resetDemoData = useCallback(async () => {
     try {
-      const res = await safeFetch('/api/reset', { method: 'POST' });
+      const res = await apiFetch('/api/reset', { method: 'POST' });
       if (res.ok) {
         const data = await res.json();
         setDoctors(data.doctors || []);
@@ -89,13 +70,9 @@ export function useDispatchEvents() {
       wsRef.current = null;
     }
 
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    let wsUrl = '';
-    if (useDirectWsRef.current || (window.location.port !== '3000' && window.location.port !== '5173')) {
-      wsUrl = `${protocol}//127.0.0.1:8000/ws/events`;
-    } else {
-      wsUrl = `${protocol}//${window.location.host}/ws/events`;
-    }
+    const wsUrl = getWsUrl('/ws/events', {
+      directLocalFallback: !hasConfiguredApiUrl() && useDirectWsRef.current
+    });
 
     try {
       const ws = new WebSocket(wsUrl);

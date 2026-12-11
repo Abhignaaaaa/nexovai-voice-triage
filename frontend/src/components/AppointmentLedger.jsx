@@ -1,5 +1,6 @@
 import React from 'react';
-import { ClipboardList, Phone, Calendar, Clock, CheckCircle2, XCircle } from 'lucide-react';
+import { ClipboardList, Phone, CheckCircle2, XCircle, Globe, FileText } from 'lucide-react';
+import { getUrgencyMeta, formatLanguageTag } from '../utils/triage';
 
 export default function AppointmentLedger({ appointments, flashedRowId, flashType }) {
   return (
@@ -23,9 +24,10 @@ export default function AppointmentLedger({ appointments, flashedRowId, flashTyp
             <thead>
               <tr className="bg-[#F7F7F5] border-b border-hairline text-slate-label font-mono text-[10px] uppercase tracking-wider">
                 <th className="py-2.5 px-4">TICKET ID</th>
+                <th className="py-2.5 px-4">TRIAGE &amp; DOCTOR BRIEF</th>
                 <th className="py-2.5 px-4">CALLER PHONE</th>
                 <th className="py-2.5 px-4">PHYSICIAN / SPECIALTY</th>
-                <th className="py-2.5 px-4">DATE & TIME</th>
+                <th className="py-2.5 px-4">DATE &amp; TIME</th>
                 <th className="py-2.5 px-4">STATUS</th>
                 <th className="py-2.5 px-4 text-right">LOGGED AT</th>
               </tr>
@@ -33,7 +35,7 @@ export default function AppointmentLedger({ appointments, flashedRowId, flashTyp
             <tbody className="divide-y divide-hairline">
               {appointments.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-label font-mono text-xs">
+                  <td colSpan={7} className="py-8 text-center text-slate-label font-mono text-xs">
                     NO APPOINTMENTS LOGGED YET. USE 'TRY CALL' TO TEST VOICE BOOKING.
                   </td>
                 </tr>
@@ -43,19 +45,41 @@ export default function AppointmentLedger({ appointments, flashedRowId, flashTyp
                   const flashClass = isFlashed
                     ? (flashType === 'amber' ? 'animate-flash-amber' : 'animate-flash-emerald')
                     : '';
+                  const urgency = getUrgencyMeta(apt.urgency_level);
+                  const langTag = formatLanguageTag(apt.detected_language);
 
                   return (
                     <tr
                       key={apt.id}
-                      className={"transition-colors hover:bg-[#FBFBFA] " + flashClass}
+                      className={`transition-colors hover:bg-[#FBFBFA] ${urgency.rowAccentClass} ${flashClass}`}
                     >
                       {/* Ticket ID */}
-                      <td className="py-3 px-4 font-mono font-medium text-carbon-ink">
+                      <td className="py-3 px-4 font-mono font-medium text-carbon-ink whitespace-nowrap">
                         {apt.id}
                       </td>
 
+                      {/* Triage Urgency, Language Pill & Clinical Summary */}
+                      <td className="py-3 px-4 max-w-xs">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-mono font-bold uppercase tracking-tight ${urgency.badgeClass}`}>
+                            <span className={`w-1.5 h-1.5 rounded-full ${urgency.dotClass}`} />
+                            <span>{urgency.label}</span>
+                          </span>
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-semibold uppercase tracking-wider bg-[#EEEEEC] text-slate-label border border-hairline">
+                            <Globe className="w-2.5 h-2.5" />
+                            <span>{langTag}</span>
+                          </span>
+                        </div>
+                        <div className="flex items-start gap-1 text-[11px] text-carbon-ink leading-snug">
+                          <FileText className="w-3 h-3 text-slate-400 shrink-0 mt-0.5" />
+                          <span>
+                            {apt.clinical_summary || `Outpatient consultation scheduled with ${apt.doctor_name}.`}
+                          </span>
+                        </div>
+                      </td>
+
                       {/* Phone */}
-                      <td className="py-3 px-4 font-mono text-carbon-ink tabular-nums">
+                      <td className="py-3 px-4 font-mono text-carbon-ink tabular-nums whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5 font-semibold">
                           <Phone className="w-3 h-3 text-slate-400" />
                           {apt.patient_phone}

@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useCallback } from 'react';
+import { apiFetch, getWsUrl, hasConfiguredApiUrl } from '../utils/api';
 
 export function useVoiceCall({ onCallerSpeech, onAgentMessage, onCallEnded }) {
   const [callState, setCallState] = useState('IDLE'); // 'IDLE' | 'DIALING' | 'CONNECTED' | 'ENDED'
@@ -156,16 +157,11 @@ export function useVoiceCall({ onCallerSpeech, onAgentMessage, onCallEnded }) {
       }));
     } else {
       // Fallback to REST /api/message
-      const sendPost = (url) => {
-        return fetch(url, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ text: text.trim() })
-        });
-      };
-
-      sendPost('/api/message')
-        .catch(() => sendPost('http://127.0.0.1:8000/api/message'))
+      apiFetch('/api/message', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text: text.trim() })
+      })
         .then(res => res.json())
         .then(data => {
           if (data && data.response) {
@@ -370,16 +366,17 @@ export function useVoiceCall({ onCallerSpeech, onAgentMessage, onCallEnded }) {
         setCallDuration((prev) => prev + 1);
       }, 1000);
 
-      // Open Voice WebSocket with proxy and 127.0.0.1 fallback
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      const isDev = window.location.port === '3000' || window.location.port === '5173';
-      const wsUrl = isDev ? (protocol + '//' + window.location.host + '/ws/voice') : (protocol + '//127.0.0.1:8000/ws/voice');
+      // Open Voice WebSocket using VITE_API_URL or Vite proxy / same-origin
+      const wsUrl = getWsUrl('/ws/voice');
       
       let ws;
       try {
         ws = new WebSocket(wsUrl);
       } catch (e) {
-        ws = new WebSocket(protocol + '//127.0.0.1:8000/ws/voice');
+        const fallbackUrl = hasConfiguredApiUrl()
+          ? wsUrl
+          : getWsUrl('/ws/voice', { directLocalFallback: true });
+        ws = new WebSocket(fallbackUrl);
       }
       wsRef.current = ws;
 

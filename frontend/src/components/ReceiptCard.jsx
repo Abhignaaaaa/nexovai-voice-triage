@@ -1,14 +1,18 @@
 import React from 'react';
-import { CheckCircle2, XCircle, Calendar, Clock, User, Phone, Stethoscope } from 'lucide-react';
+import { CheckCircle2, XCircle, Calendar, Phone, Stethoscope, Globe, FileText } from 'lucide-react';
+import { getUrgencyMeta, formatLanguageTag } from '../utils/triage';
 
 export default function ReceiptCard({ receipt }) {
   if (!receipt) return null;
 
   if (receipt.type === 'BOOKING_CONFIRMATION') {
+    const urgency = getUrgencyMeta(receipt.urgency_level);
+    const langTag = formatLanguageTag(receipt.detected_language);
+
     return (
-      <div className='my-2 p-3 bg-white border border-[#15803D]/30 rounded shadow-sm font-mono text-xs text-carbon-ink relative overflow-hidden transition-all duration-300'>
-        {/* Top green accent strip */}
-        <div className='absolute top-0 left-0 right-0 h-1 bg-[#15803D]' />
+      <div className={`my-2 p-3 bg-white border ${urgency.receiptBorderClass} rounded shadow-sm font-mono text-xs text-carbon-ink relative overflow-hidden transition-all duration-300`}>
+        {/* Top triage accent strip */}
+        <div className={`absolute top-0 left-0 right-0 h-1 ${urgency.stripClass}`} />
 
         <div className='flex items-center justify-between border-b border-hairline pb-2 mb-2'>
           <div className='flex items-center gap-1.5 text-[#15803D] font-semibold text-[11px] tracking-wider uppercase'>
@@ -17,6 +21,18 @@ export default function ReceiptCard({ receipt }) {
           </div>
           <span className='bg-emerald-subtle text-[#15803D] px-1.5 py-0.5 rounded text-[10px] font-bold tracking-tight'>
             {receipt.appointment_id}
+          </span>
+        </div>
+
+        {/* Triage Urgency & Language Tag */}
+        <div className='flex flex-wrap items-center justify-between gap-1.5 mb-2 pb-2 border-b border-hairline'>
+          <span className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-tight ${urgency.badgeClass}`}>
+            <span className={`w-1.5 h-1.5 rounded-full ${urgency.dotClass}`} />
+            <span>{urgency.label}</span>
+          </span>
+          <span className='inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-semibold uppercase tracking-wider bg-[#EEEEEC] text-slate-label border border-hairline'>
+            <Globe className='w-2.5 h-2.5' />
+            <span>{langTag}</span>
           </span>
         </div>
 
@@ -37,12 +53,24 @@ export default function ReceiptCard({ receipt }) {
             </span>
           </div>
 
-          <div className='flex items-center justify-between border-t border-hairline pt-1.5'>
+          <div className='flex items-center justify-between'>
             <span className='text-slate-label flex items-center gap-1'>
               <Phone className='w-3 h-3 text-slate-label' /> Phone:
             </span>
             <span className='font-semibold tabular-nums text-carbon-ink'>{receipt.patient_phone}</span>
           </div>
+
+          {receipt.clinical_summary && (
+            <div className='border-t border-hairline pt-1.5 font-sans text-[11px] text-carbon-ink leading-snug flex items-start gap-1.5'>
+              <FileText className='w-3 h-3 text-slate-label shrink-0 mt-0.5' />
+              <div>
+                <span className='font-mono text-[9px] uppercase tracking-wider text-slate-label block'>
+                  DOCTOR BRIEF
+                </span>
+                <span>{receipt.clinical_summary}</span>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* Tactile perforated receipt bottom edge */}
